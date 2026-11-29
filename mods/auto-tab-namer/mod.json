@@ -1,0 +1,21 @@
+{
+  "place": "none",
+  "title": "Auto Tab Namer",
+  "palette": [
+    {
+      "title": "Auto-name: Rename current tab",
+      "command": "auto-tab-namer.rename-current",
+      "words": "tab rename title ai agy"
+    },
+    {
+      "title": "Auto-name: Rename all tabs",
+      "command": "auto-tab-namer.rename-all",
+      "words": "tab rename all title ai agy"
+    },
+    {
+      "title": "Auto-name: Toggle automatic tab naming",
+      "command": "auto-tab-namer.toggle",
+      "words": "tab rename auto toggle on off"
+    }
+  ]
+}
