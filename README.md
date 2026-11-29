@@ -2,6 +2,8 @@
 
 A [Herdr Desktop](https://herdr.dev) mod that automatically renames tabs with a short 2 to 4 word description of the work being done in them.
 
+![Auto Tab Namer](preview.png)
+
 ## Features
 
 - **Automatic work summaries**: Reads recent terminal output via `herdr-core` (`hc read --lines 40`) and generates concise tab labels using Antigravity CLI (`agy` with `gemini-3.8-flash-low`), with a local title/branch heuristic fallback.

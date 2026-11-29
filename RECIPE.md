@@ -2,6 +2,8 @@
 
 Automatically renames Herdr Desktop tabs with a concise 2 to 4 word description of the work happening inside each tab. It sits cleanly in the bottom-right corner of the status bar, reads recent terminal output through `herdr-core`, summarizes the task with Antigravity CLI (`agy`) and a local fallback, and never overwrites names you set manually.
 
+![Auto Tab Namer](preview.png)
+
 ## What you see
 
 - A single 28px-tall, 192px-wide horizontal strip docked to the right of `workspace-status` in the bottom status bar, using `theme().chrome` background, a 1px top `theme().border`, `11.8px` UI text in `theme().muted`, `10px` horizontal padding, and `8px` gap between controls.
