@@ -27,7 +27,7 @@ A [Herdr Desktop](https://herdr.dev) mod that automatically renames tabs with a 
 | --- | --- | --- | --- |
 | `agy` | `agy --model <m> --disable-slash-commands --output-format text --print-timeout 20s -p <prompt>` | `gemini-3.8-flash-low` | Fast low-effort print mode |
 | `claude` | `claude --output-format text --no-session-persistence --tools "" --model <m> -p <prompt>` | `haiku` | Disables tools and session history on disk |
-| `codex` | `codex exec --ephemeral --skip-git-repo-check --sandbox read-only [--model <m>] -- <prompt>` | User's Codex default | Read-only ephemeral exec, works outside git repos |
+| `codex` | `codex exec --ephemeral --skip-git-repo-check --sandbox read-only -c model_reasoning_effort="low" --model <m> -- <prompt>` | `gpt-6-luna` | Read-only ephemeral exec with low reasoning effort |
 
 ## Requirements
 
@@ -96,7 +96,7 @@ You can optionally configure default provider and model overrides via layout `pr
       "models": {
         "agy": "gemini-3.8-flash-low",
         "claude": "haiku",
-        "codex": "gpt-5-mini"
+        "codex": "gpt-6-luna"
       }
     }
   }

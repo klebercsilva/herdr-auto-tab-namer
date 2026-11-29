@@ -65,19 +65,25 @@ test("buildProviderSpec builds safe CLI args for agy, claude, and codex", () => 
     "--skip-git-repo-check",
     "--sandbox",
     "read-only",
+    "-c",
+    'model_reasoning_effort="low"',
+    "--model",
+    "gpt-6-luna",
     "--",
     "test prompt",
   ]);
 
-  const codexCustom = buildProviderSpec("codex", "test prompt", { models: { codex: "gpt-5-mini" } });
+  const codexCustom = buildProviderSpec("codex", "test prompt", { models: { codex: "gpt-5.6-luna" } });
   assert.deepEqual(codexCustom.args, [
     "exec",
     "--ephemeral",
     "--skip-git-repo-check",
     "--sandbox",
     "read-only",
+    "-c",
+    'model_reasoning_effort="low"',
     "--model",
-    "gpt-5-mini",
+    "gpt-5.6-luna",
     "--",
     "test prompt",
   ]);

@@ -4,7 +4,7 @@ export const AUTO_PROVIDER_ORDER = ["agy", "claude", "codex"];
 export const DEFAULT_MODELS = {
   agy: "gemini-3.8-flash-low",
   claude: "haiku",
-  codex: null,
+  codex: "gpt-6-luna",
 };
 
 export function normalizeProviderMode(value) {
@@ -50,7 +50,7 @@ export function buildProviderSpec(provider, prompt, { models = {}, homeDir = "" 
   }
 
   if (provider === "codex") {
-    const args = ["exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only"];
+    const args = ["exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "-c", 'model_reasoning_effort="low"'];
     if (model) args.push("--model", model);
     args.push("--", prompt);
     return {

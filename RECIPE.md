@@ -48,7 +48,7 @@ Automatically renames Herdr Desktop tabs with a concise 2 to 4 word description 
   - Provider CLIs via `exec()` (in `auto` mode tried in order `agy` -> `claude` -> `codex`; stops on first successful response including `NONE`):
     - `agy --model gemini-3.8-flash-low --disable-slash-commands --output-format text --print-timeout 20s -p <prompt>` (25s timeout)
     - `claude --output-format text --no-session-persistence --tools "" --model haiku -p <prompt>` (25s timeout)
-    - `codex exec --ephemeral --skip-git-repo-check --sandbox read-only [--model <m>] -- <prompt>` (30s timeout)
+    - `codex exec --ephemeral --skip-git-repo-check --sandbox read-only -c model_reasoning_effort="low" --model gpt-6-luna -- <prompt>` (30s timeout)
   - Falls back to cleaned non-generic terminal title or non-default git branch name if no provider succeeds.
 - Shipped asset reused: `mods/workspace-chrome/spinner.svg`.
 
