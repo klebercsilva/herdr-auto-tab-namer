@@ -1,7 +1,6 @@
-import { exec, hc } from "herdr";
+import { exec, hc, home } from "herdr";
+import { runWithProviders } from "./providers.js";
 
-const AGY_MODEL = "gemini-3.8-flash-low";
-const AGY_BINS = ["agy", "/opt/homebrew/bin/agy"];
 const MAX_LABEL_LEN = 32;
 const MAX_OUTPUT_CHARS = 1800;
 const READ_LINES = "40";
@@ -122,7 +121,7 @@ export function heuristicLabel(ctx) {
   return null;
 }
 
-function buildPrompt(ctx) {
+export function buildPrompt(ctx) {
   return [
     "You name terminal tabs for a developer workspace.",
     "Output ONLY a concise 2 to 4 word description (max 28 characters) of the specific work being done in this tab.",
@@ -140,31 +139,16 @@ function buildPrompt(ctx) {
   ].join("\n");
 }
 
-async function runAgy(prompt) {
-  const args = [
-    "--model",
-    AGY_MODEL,
-    "--disable-slash-commands",
-    "--output-format",
-    "text",
-    "--print-timeout",
-    "20s",
-    "-p",
-    prompt,
-  ];
-  for (const bin of AGY_BINS) {
-    try {
-      const res = await exec(bin, args, { timeout: 25000 });
-      if (res.code === 0 && res.stdout.trim()) return res.stdout;
-    } catch {
-      // Try next binary path or fall back to heuristic.
-    }
-  }
-  return null;
-}
-
-export async function generateTabName(ctx) {
-  const raw = await runAgy(buildPrompt(ctx));
-  const aiLabel = sanitizeLabel(raw);
-  return aiLabel ?? heuristicLabel(ctx);
+export async function generateTabName(ctx, { mode = "auto", models = {} } = {}) {
+  const { provider, output } = await runWithProviders(buildPrompt(ctx), {
+    mode,
+    models,
+    homeDir: home(),
+    execFn: exec,
+  });
+  const aiLabel = sanitizeLabel(output);
+  if (aiLabel) return { name: aiLabel, provider };
+  // If an LLM explicitly answered NONE for an idle terminal, respect it without overriding.
+  if (provider && /^none$/i.test((output ?? "").trim())) return { name: null, provider };
+  return { name: heuristicLabel(ctx), provider: null };
 }

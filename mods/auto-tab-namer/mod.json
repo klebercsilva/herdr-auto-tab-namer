@@ -5,17 +5,42 @@
     {
       "title": "Auto-name: Rename current tab",
       "command": "auto-tab-namer.rename-current",
-      "words": "tab rename title ai agy"
+      "words": "tab rename title ai agy claude codex"
     },
     {
       "title": "Auto-name: Rename all tabs",
       "command": "auto-tab-namer.rename-all",
-      "words": "tab rename all title ai agy"
+      "words": "tab rename all title ai agy claude codex"
     },
     {
       "title": "Auto-name: Toggle automatic tab naming",
       "command": "auto-tab-namer.toggle",
       "words": "tab rename auto toggle on off"
+    },
+    {
+      "title": "Auto-name: Cycle provider (auto / agy / claude / codex)",
+      "command": "auto-tab-namer.cycle-provider",
+      "words": "tab provider switch agy claude codex auto"
+    },
+    {
+      "title": "Auto-name: Use provider auto",
+      "command": "auto-tab-namer.provider-auto",
+      "words": "tab provider auto fallback"
+    },
+    {
+      "title": "Auto-name: Use provider agy",
+      "command": "auto-tab-namer.provider-agy",
+      "words": "tab provider agy antigravity gemini"
+    },
+    {
+      "title": "Auto-name: Use provider claude",
+      "command": "auto-tab-namer.provider-claude",
+      "words": "tab provider claude haiku anthropic"
+    },
+    {
+      "title": "Auto-name: Use provider codex",
+      "command": "auto-tab-namer.provider-codex",
+      "words": "tab provider codex openai"
     }
   ]
 }

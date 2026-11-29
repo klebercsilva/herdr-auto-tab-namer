@@ -1,16 +1,22 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, panes, focused, run, theme, window, checking, nextCommand, notify } from "herdr";
+import { spaces, panes, focused, run, theme, window, checking, nextCommand, notify, props } from "herdr";
 import { collectTabContext, generateTabName, isAutoManaged, pickLeadPane } from "./namer.js";
+import { nextProviderMode, normalizeProviderMode } from "./providers.js";
 
 const POLL_INTERVAL_MS = 15000;
 const TAB_COOLDOWN_MS = 45000;
 const STORAGE_ENABLED_KEY = "auto_tab_namer.enabled";
+const STORAGE_PROVIDER_KEY = "auto_tab_namer.provider";
 const STORAGE_TABS_KEY = "auto_tab_namer.tabs";
 
 export default class AutoTabNamer extends View {
-  init(_props, cx) {
+  init(initialProps, cx) {
+    const cfg = initialProps ?? props() ?? {};
     this.enabled = localStorage.getItem(STORAGE_ENABLED_KEY) !== "false";
+    this.provider = normalizeProviderMode(localStorage.getItem(STORAGE_PROVIDER_KEY) ?? cfg.provider ?? "auto");
+    this.models = cfg.models && typeof cfg.models === "object" ? cfg.models : {};
+    this.lastProvider = null;
     this.records = this.loadRecords();
     this.busy = false;
     this.paused = false;
@@ -68,6 +74,8 @@ export default class AutoTabNamer extends View {
         if (cmd === "toggle") this.toggle(taskCx);
         else if (cmd === "rename-current") this.renameCurrent(taskCx);
         else if (cmd === "rename-all") this.scanTabs(taskCx, { force: true });
+        else if (cmd === "cycle-provider") this.setProvider(nextProviderMode(this.provider), taskCx);
+        else if (cmd.startsWith("provider-")) this.setProvider(cmd.slice("provider-".length), taskCx);
       }
     });
   }
@@ -77,6 +85,15 @@ export default class AutoTabNamer extends View {
     localStorage.setItem(STORAGE_ENABLED_KEY, String(this.enabled));
     cx.notify();
     if (this.enabled) this.scanTabs(cx, { force: false });
+  }
+
+  setProvider(mode, cx) {
+    const next = normalizeProviderMode(mode);
+    if (next === this.provider) return;
+    this.provider = next;
+    this.lastProvider = null;
+    localStorage.setItem(STORAGE_PROVIDER_KEY, next);
+    cx.notify();
   }
 
   renameCurrent(cx) {
@@ -116,7 +133,12 @@ export default class AutoTabNamer extends View {
             if (!manual && ctx.trivial) continue;
             if (!force && record?.hash === ctx.fingerprint) continue;
 
-            const nextName = await generateTabName(ctx);
+            const { name: nextName, provider: usedProvider } = await generateTabName(ctx, {
+              mode: this.provider,
+              models: this.models,
+            });
+            if (usedProvider) this.lastProvider = usedProvider;
+
             const now = Date.now();
             if (nextName && nextName !== tab.name) {
               run("tab.rename", { id: tab.id, name: nextName });
@@ -146,11 +168,12 @@ export default class AutoTabNamer extends View {
 
     const t = theme();
     const dotColor = this.enabled ? t.done : t.dim;
+    const providerLabel = this.provider === "auto" && this.lastProvider ? `auto:${this.lastProvider}` : this.provider;
 
     return h_flex()
       .size_full()
       .px(10)
-      .gap(8)
+      .gap(6)
       .items_center()
       .justify_end()
       .bg(t.chrome)
@@ -174,6 +197,19 @@ export default class AutoTabNamer extends View {
               : div().size(6).rounded(3).bg(dotColor)
           )
           .child(this.enabled ? "Auto-name" : "Auto-name off")
+      )
+      .child(
+        div()
+          .id("auto-name-provider")
+          .h(20)
+          .px(6)
+          .flex()
+          .items_center()
+          .rounded(4)
+          .text_color(t.dim)
+          .hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .on_click((_e, clickCx) => this.setProvider(nextProviderMode(this.provider), clickCx))
+          .child(providerLabel)
       )
       .child(
         div()

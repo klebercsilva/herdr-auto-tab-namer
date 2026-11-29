@@ -6,18 +6,28 @@ A [Herdr Desktop](https://herdr.dev) mod that automatically renames tabs with a 
 
 ## Features
 
-- **Automatic work summaries**: Reads recent terminal output via `herdr-core` (`hc read --lines 40`) and generates concise tab labels using Antigravity CLI (`agy` with `gemini-3.8-flash-low`), with a local title/branch heuristic fallback.
+- **Multi-provider AI naming**: Works with Antigravity CLI (`agy`), Claude Code (`claude`), and OpenAI Codex (`codex`), plus a local title/branch heuristic fallback when no CLI is available.
+- **Auto-detect or pin a provider**: Defaults to `auto` (tries `agy` -> `claude` -> `codex`), or switch directly to `agy`, `claude`, or `codex` from the status bar or Command Palette.
 - **Respects manual names**: Tracks auto-assigned names in `localStorage` so tabs you rename yourself (`F2` or double-click) are never overwritten by background scans.
-- **Low overhead**: Content fingerprinting (`djb2`), 45s per-tab cooldown, idle-shell skipping, sequential queue, and automatic pause when the window is hidden (`window()?.visible === false`).
+- **Low overhead**: Content fingerprinting (`djb2`), 45s per-tab cooldown, idle-shell skipping, sequential queue, non-persistent CLI flags (`--no-session-persistence`, `--ephemeral`), and automatic pause when the window is hidden (`window()?.visible === false`).
 - **Status-bar controls & Command Palette**:
   - Click `Auto-name` in the bottom-right status bar to toggle automatic renaming on/off.
+  - Click the provider pill (`auto`, `agy`, `claude`, `codex`) to cycle providers.
   - Click `Rename` to immediately rename the active tab.
-  - Command Palette actions: `Auto-name: Rename current tab`, `Auto-name: Rename all tabs`, and `Auto-name: Toggle automatic tab naming`.
+  - Command Palette actions: `Rename current tab`, `Rename all tabs`, `Toggle automatic tab naming`, `Cycle provider`, and `Use provider <auto|agy|claude|codex>`.
+
+## Supported Providers
+
+| Provider | CLI invocation | Default model | Notes |
+| --- | --- | --- | --- |
+| `agy` | `agy --model <m> --disable-slash-commands --output-format text --print-timeout 20s -p <prompt>` | `gemini-3.8-flash-low` | Fast low-effort print mode |
+| `claude` | `claude --output-format text --no-session-persistence --tools "" --model <m> -p <prompt>` | `haiku` | Disables tools and session history on disk |
+| `codex` | `codex exec --ephemeral --skip-git-repo-check --sandbox read-only [--model <m>] -- <prompt>` | User's Codex default | Read-only ephemeral exec, works outside git repos |
 
 ## Requirements
 
 - [Herdr Desktop](https://herdr.dev) (`herdr-app` + `herdr-core` / `hc`)
-- [Antigravity CLI](https://antigravity.google) (`agy`) on your `PATH` (optional — falls back to terminal title and git branch heuristics if unavailable)
+- Any one of `agy`, `claude`, or `codex` on your `PATH` (optional — falls back to terminal title and git branch heuristics if none are available)
 
 ## Installation
 
@@ -51,7 +61,7 @@ herdr-app do layout.clone '{"name":"main","as":"auto-tabs"}'
     {
       "id": "tab-namer",
       "type": "block",
-      "size": { "px": 192 },
+      "size": { "px": 256 },
       "content": { "mod": "auto-tab-namer" }
     }
   ]
@@ -65,13 +75,36 @@ herdr-app check ~/.config/herdr-app/mods/auto-tab-namer
 herdr-app status
 ```
 
-## Customization
+## Configuration
 
-Edit constants at the top of `mods/auto-tab-namer/namer.js` and `mods/auto-tab-namer/main.js` to adjust:
-- `AGY_MODEL` (default: `"gemini-3.8-flash-low"`)
-- `POLL_INTERVAL_MS` (default: `15000`)
-- `TAB_COOLDOWN_MS` (default: `45000`)
-- `MAX_LABEL_LEN` (default: `32`)
+You can optionally configure default provider and model overrides via layout `props`:
+
+```json
+{
+  "id": "tab-namer",
+  "type": "block",
+  "size": { "px": 256 },
+  "content": {
+    "mod": "auto-tab-namer",
+    "props": {
+      "provider": "claude",
+      "models": {
+        "agy": "gemini-3.8-flash-low",
+        "claude": "haiku",
+        "codex": "gpt-5-mini"
+      }
+    }
+  }
+}
+```
+
+## Tests
+
+Run the mocked provider unit tests (no live CLI calls):
+
+```sh
+node --test tests/providers.test.mjs
+```
 
 ## License
 
