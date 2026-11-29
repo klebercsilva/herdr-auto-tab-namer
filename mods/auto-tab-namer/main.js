@@ -1,11 +1,19 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, panes, focused, run, theme, window, checking, nextCommand, notify, props } from "herdr";
-import { collectTabContext, generateTabName, isAutoManaged, pickLeadPane } from "./namer.js";
+import {
+  existingNameStillFits,
+  hasNamedAutoTitle,
+  isAutoManaged,
+  isInactiveAgentTab,
+  pickLeadPane,
+} from "./activity.js";
+import { collectTabContext, generateTabName } from "./namer.js";
 import { nextProviderMode, normalizeProviderMode } from "./providers.js";
 
-const POLL_INTERVAL_MS = 15000;
-const TAB_COOLDOWN_MS = 45000;
+const POLL_INTERVAL_MS = 20000;
+const UNNAMED_TAB_COOLDOWN_MS = 45000;
+const NAMED_TAB_COOLDOWN_MS = 300000;
 const STORAGE_ENABLED_KEY = "auto_tab_namer.enabled";
 const STORAGE_PROVIDER_KEY = "auto_tab_namer.provider";
 const STORAGE_TABS_KEY = "auto_tab_namer.tabs";
@@ -102,6 +110,21 @@ export default class AutoTabNamer extends View {
     this.scanTabs(cx, { force: true, onlyTabId: activeTabId, manual: true });
   }
 
+  recordSnapshot(tab, ctx, name, now) {
+    this.records[tab.id] = {
+      name,
+      activityHash: ctx.activityHash,
+      tokens: ctx.tokens,
+      changedAt: tab.changed_at ?? null,
+      cwd: ctx.cwd,
+      folder: ctx.folder,
+      branch: ctx.branch,
+      programKey: ctx.programKey,
+      at: now,
+    };
+    this.saveRecords();
+  }
+
   scanTabs(cx, { force = false, onlyTabId = null, manual = false } = {}) {
     if (this.busy) return;
     this.busy = true;
@@ -126,28 +149,37 @@ export default class AutoTabNamer extends View {
 
             const record = this.records[tab.id];
             if (!manual && !isAutoManaged(tab, lead, record?.name)) continue;
-            if (!force && record?.at && Date.now() - record.at < TAB_COOLDOWN_MS) continue;
+
+            const alreadyNamed = hasNamedAutoTitle(tab, record);
+            const cooldown = alreadyNamed ? NAMED_TAB_COOLDOWN_MS : UNNAMED_TAB_COOLDOWN_MS;
+            if (!force && record?.at && Date.now() - record.at < cooldown) continue;
+            if (!force && isInactiveAgentTab(tab, lead, record)) continue;
 
             const ctx = await collectTabContext(tab, tabPanes);
             if (!ctx) continue;
             if (!manual && ctx.trivial) continue;
-            if (!force && record?.hash === ctx.fingerprint) continue;
+            if (!force && record?.activityHash === ctx.activityHash) continue;
+
+            const currentName = alreadyNamed ? tab.name : null;
+            if (!force && currentName && existingNameStillFits(currentName, ctx, record)) {
+              this.recordSnapshot(tab, ctx, currentName, Date.now());
+              continue;
+            }
 
             const { name: nextName, provider: usedProvider } = await generateTabName(ctx, {
               mode: this.provider,
               models: this.models,
+              currentName: manual ? null : currentName,
             });
             if (usedProvider) this.lastProvider = usedProvider;
 
             const now = Date.now();
             if (nextName && nextName !== tab.name) {
               run("tab.rename", { id: tab.id, name: nextName });
-              this.records[tab.id] = { name: nextName, hash: ctx.fingerprint, at: now };
-              this.saveRecords();
+              this.recordSnapshot(tab, ctx, nextName, now);
               renamedCount++;
             } else {
-              this.records[tab.id] = { name: record?.name ?? tab.name, hash: ctx.fingerprint, at: now };
-              this.saveRecords();
+              this.recordSnapshot(tab, ctx, currentName ?? record?.name ?? tab.name, now);
             }
           }
         }

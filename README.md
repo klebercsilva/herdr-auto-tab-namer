@@ -9,7 +9,12 @@ A [Herdr Desktop](https://herdr.dev) mod that automatically renames tabs with a 
 - **Multi-provider AI naming**: Works with Antigravity CLI (`agy`), Claude Code (`claude`), and OpenAI Codex (`codex`), plus a local title/branch heuristic fallback when no CLI is available.
 - **Auto-detect or pin a provider**: Defaults to `auto` (tries `agy` -> `claude` -> `codex`), or switch directly to `agy`, `claude`, or `codex` from the status bar or Command Palette.
 - **Respects manual names**: Tracks auto-assigned names in `localStorage` so tabs you rename yourself (`F2` or double-click) are never overwritten by background scans.
-- **Low overhead**: Content fingerprinting (`djb2`), 45s per-tab cooldown, idle-shell skipping, sequential queue, non-persistent CLI flags (`--no-session-persistence`, `--ephemeral`), and automatic pause when the window is hidden (`window()?.visible === false`).
+- **Cost-conscious & idle-aware**:
+  - Skips inactive already-named agent tabs (`idle`/`blocked` with unchanged state/cwd/branch) without even calling `hc read`.
+  - Strips volatile terminal noise (timestamps, elapsed durations, spinners, percentages, token/cost statuslines) before hashing activity.
+  - Reuses the existing tab name whenever the task context is still relevant (same cwd/branch/program with high token overlap or matching topic keywords) and uses a 5-minute re-check cooldown for already-named tabs.
+  - Passes the current name to the provider with a `KEEP` rule so the model avoids unnecessary churn even after real activity.
+  - Pauses polling while the window is hidden (`window()?.visible === false`) and uses non-persistent CLI flags (`--no-session-persistence`, `--ephemeral`).
 - **Status-bar controls & Command Palette**:
   - Click `Auto-name` in the bottom-right status bar to toggle automatic renaming on/off.
   - Click the provider pill (`auto`, `agy`, `claude`, `codex`) to cycle providers.
@@ -100,10 +105,10 @@ You can optionally configure default provider and model overrides via layout `pr
 
 ## Tests
 
-Run the mocked provider unit tests (no live CLI calls):
+Run the mocked unit tests (no live CLI calls):
 
 ```sh
-node --test tests/providers.test.mjs
+node --test tests/*.test.mjs
 ```
 
 ## License

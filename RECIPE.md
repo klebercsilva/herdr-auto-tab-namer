@@ -15,10 +15,15 @@ Automatically renames Herdr Desktop tabs with a concise 2 to 4 word description 
 ## How it behaves
 
 - Automatic naming is enabled by default (`localStorage` key `auto_tab_namer.enabled`); provider mode defaults to `props().provider ?? "auto"` and persists in `localStorage` (`auto_tab_namer.provider`).
-- Three seconds after startup and every 15 seconds thereafter, the mod scans non-settled tabs across all spaces, picking each tab's lead terminal pane (first agent pane, else focused pane, else first terminal pane).
+- Three seconds after startup and every 20 seconds thereafter, the mod scans non-settled tabs across all spaces, picking each tab's lead terminal pane (first agent pane, else focused pane, else first terminal pane).
 - Tabs are auto-managed only when unnamed (`!tab.named`), still bearing a name this mod previously assigned, or still matching their lead program's default name. Manually renamed tabs are skipped by background scans.
 - Fresh idle shells with fewer than 3 prompt-like lines are skipped during background scans.
-- Each tab's context (program key, git branch, folder tail, cleaned title, and last 25 non-empty lines from `hc read --lines 40`) is hashed with `djb2`. Unchanged fingerprints and tabs checked within the last 45 seconds are skipped.
+- Cost-saving activity & stability gates:
+  - Already-named tabs have a 5-minute cooldown (`300s`); unnamed tabs use a 45s cooldown.
+  - Idle/blocked agent tabs whose `changed_at`, `cwd`, and `branch` haven't changed since the last naming are skipped before calling `hc read`.
+  - Volatile noise (timestamps, durations, spinners, percentages, token/cost statusline lines) is stripped before hashing `activityHash`.
+  - Already-named tabs reuse their existing name without calling a model provider when the context (program/folder/branch) is unchanged and either token Jaccard similarity is `>= 0.55` or at least half of the current name's topic keywords still appear in recent output.
+  - When a provider IS called for an already-named tab, the prompt includes the current tab name and instructs the model to reply `KEEP` if it still fits.
 - Polling pauses automatically when `window()?.visible === false` and resumes on the next `render()` when the window is visible again.
 - Clicking `Auto-name` toggles automatic naming on/off (triggering a scan when turned back on).
 - Clicking the provider pill cycles `auto` -> `agy` -> `claude` -> `codex` -> `auto`.
@@ -33,7 +38,7 @@ Automatically renames Herdr Desktop tabs with a concise 2 to 4 word description 
 
 ## Built from
 
-- Mod folder: `mods/auto-tab-namer/` containing `mod.json`, `main.js`, `namer.js`, and `providers.js`.
+- Mod folder: `mods/auto-tab-namer/` containing `mod.json`, `main.js`, `namer.js`, `activity.js`, and `providers.js`.
 - Docking in a cloned `main` layout (`herdr-app do layout.clone '{"name":"main","as":"auto-tabs"}'`): replace the bottom `status` block with a 28px non-resizable `row` (`id: "status-bar"`) containing `workspace-status` (`weight: 1`) on the left and `auto-tab-namer` (`px: 256`) on the right.
 - Optional `props`: `{ provider?: "auto" | "agy" | "claude" | "codex", models?: { agy?: string, claude?: string, codex?: string } }`.
 - `herdr` imports used: `spaces`, `panes`, `focused`, `run`, `theme`, `window`, `checking`, `nextCommand`, `notify`, `props`, `exec`, `hc`, `home`.
@@ -57,7 +62,7 @@ Automatically renames Herdr Desktop tabs with a concise 2 to 4 word description 
 
 ## Done when
 
-- `node --test tests/providers.test.mjs` passes all provider argument and fallback unit tests.
+- `node --test tests/*.test.mjs` passes all provider, activity, and name-reuse unit tests.
 - `herdr-app check ~/.config/herdr-app/mods/auto-tab-namer` exits 0 (`check passed`).
 - `herdr-app status` reports `"errors": []` and the cloned layout is active.
 - Clicking `Auto-name`, the provider pill, and `Rename` works live without layout clipping or errors.
