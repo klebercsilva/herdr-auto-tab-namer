@@ -7,7 +7,7 @@ A [Herdr Desktop](https://herdr.dev) mod that automatically renames tabs with a 
 ## Features
 
 - **Multi-provider AI naming**: Works with Antigravity CLI (`agy`), Claude Code (`claude`), and OpenAI Codex (`codex`), plus a local terminal-title and git-branch fallback when no CLI is available.
-- **Auto-detect or pin a provider**: Defaults to `auto` (`agy` -> `claude` -> `codex`), caches resolved binary paths (`PATH`, `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`), fails over cleanly on timeouts without retrying duplicate paths, and can be pinned to any provider from the status bar or Command Palette.
+- **Context-aware auto or pinned provider**: Defaults to `auto`, which prioritizes the CLI running in the tab (`agy` for Antigravity, `claude` `haiku` for Claude Code, `codex` for Codex) and falls back to the remaining available CLIs (`agy` -> `claude` -> `codex`). Caches resolved binary paths (`PATH`, `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`), fails over cleanly on timeouts without retrying duplicate paths, and can be pinned to any provider from the right-click menu or Command Palette.
 - **Respects manual names**: Tracks auto-assigned names in `localStorage` and re-verifies live tab state right before renaming, so tabs renamed manually (`F2` or double-click) — even while a scan is in flight — are never overwritten or hijacked.
 - **Cost-conscious & idle-aware**:
   - Skips inactive already-named agent tabs (`idle`/`blocked` with unchanged state, `cwd`, and git `branch`) without calling `hc read`.
@@ -16,11 +16,11 @@ A [Herdr Desktop](https://herdr.dev) mod that automatically renames tabs with a 
   - Reuses the existing tab name when context (`program`, `folder`, `branch`) is unchanged and token overlap or keyword match remains high, with cooldowns of 45s (unnamed), 60s (after provider failure), and 5m (already named).
   - Passes the current name with a `KEEP` rule and wraps terminal output in `<terminal_output>` delimiters.
   - Pauses polling while the window is hidden (`window()?.visible === false`), cleans up timers on `close()`, and uses non-persistent CLI flags (`--no-session-persistence`, `--ephemeral`).
-- **Status-bar controls & Command Palette**:
-  - Click `Auto Rename Tabs` in the bottom-right status bar to toggle automatic renaming on/off.
-  - Click the provider pill (`auto`, `agy`, `claude`, `codex`) to cycle providers.
-  - Click `Rename` to rename the active tab immediately (queued automatically if a background scan is already running, with clear warning toasts on provider failure).
-  - Command Palette actions: `Rename current tab`, `Rename all tabs`, `Toggle automatic tab naming`, `Cycle provider`, and `Use provider <auto|agy|claude|codex>`.
+- **Status-bar control & Command Palette**:
+  - Automatic-only renaming via a single `Auto Rename Tabs` control in the bottom-right status bar:
+    - **Left-click** to toggle automatic renaming on/off.
+    - **Right-click** to open the **Provider & Model** menu (`Auto`, `agy`, `claude`, `codex` with each configured model; supports mouse click and `Up`/`Down`/`Enter`/`Esc`).
+  - Command Palette actions: `Toggle automatic tab naming`, `Cycle provider`, and `Use provider <auto|agy|claude|codex>`.
 
 ## Supported Providers
 
@@ -77,7 +77,7 @@ herdr-app do layout.clone '{"name":"main","as":"auto-tabs"}'
     {
       "id": "tab-namer",
       "type": "block",
-      "size": { "px": 304 },
+      "size": { "px": 180 },
       "content": { "mod": "auto-tab-namer" }
     }
   ]
@@ -99,7 +99,7 @@ You can optionally configure the default provider and model overrides via layout
 {
   "id": "tab-namer",
   "type": "block",
-  "size": { "px": 304 },
+  "size": { "px": 180 },
   "content": {
     "mod": "auto-tab-namer",
     "props": {

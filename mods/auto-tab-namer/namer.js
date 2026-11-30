@@ -1,4 +1,4 @@
-import { runWithProviders } from "./providers.js";
+import { providerFromHerdrAgent, runWithProviders } from "./providers.js";
 import {
   buildPrompt,
   cleanTitle,
@@ -62,10 +62,20 @@ export async function collectTabContext(tab, lead, { hcFn, logger = null } = {})
 
 export async function generateTabName(
   ctx,
-  { mode = "auto", models = {}, currentName = null, homeDir = "", execFn, binCache = null, logger = null } = {}
+  {
+    mode = "auto",
+    preferredProvider = null,
+    models = {},
+    currentName = null,
+    homeDir = "",
+    execFn,
+    binCache = null,
+    logger = null,
+  } = {}
 ) {
   const { provider, output, errors } = await runWithProviders(buildPrompt(ctx, { currentName }), {
     mode,
+    preferredProvider: preferredProvider ?? providerFromHerdrAgent(ctx.lead),
     models,
     homeDir,
     execFn,

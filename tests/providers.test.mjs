@@ -4,8 +4,11 @@ import {
   buildProviderSpec,
   classifyExecError,
   isValidProviderMode,
+  listProviderOptions,
   nextProviderMode,
   normalizeProviderMode,
+  providerFromHerdrAgent,
+  resolveModel,
   resolveProviderOrder,
   runWithProviders,
 } from "../mods/auto-tab-namer/providers.js";
@@ -34,9 +37,20 @@ test("nextProviderMode cycles through auto, agy, claude, codex", () => {
   assert.equal(nextProviderMode("codex"), "auto");
 });
 
-test("resolveProviderOrder expands auto and isolates explicit providers", () => {
+test("providerFromHerdrAgent maps Herdr AgentInfo app and program.key directly", () => {
+  assert.equal(providerFromHerdrAgent({ app: "antigravity", program: { key: "antigravity" } }), "agy");
+  assert.equal(providerFromHerdrAgent({ app: null, program: { key: "agy" } }), "agy");
+  assert.equal(providerFromHerdrAgent({ app: "claude-code", program: { key: "claude" } }), "claude");
+  assert.equal(providerFromHerdrAgent({ app: "codex", program: { key: "codex" } }), "codex");
+  assert.equal(providerFromHerdrAgent({ app: null, program: { key: "shell" } }), null);
+  assert.equal(providerFromHerdrAgent(null), null);
+});
+
+test("resolveProviderOrder expands auto, prioritizes matching CLI, and isolates explicit providers", () => {
   assert.deepEqual(resolveProviderOrder("auto"), ["agy", "claude", "codex"]);
-  assert.deepEqual(resolveProviderOrder("claude"), ["claude"]);
+  assert.deepEqual(resolveProviderOrder("auto", { preferredProvider: "claude" }), ["claude", "agy", "codex"]);
+  assert.deepEqual(resolveProviderOrder("auto", { preferredProvider: "codex" }), ["codex", "agy", "claude"]);
+  assert.deepEqual(resolveProviderOrder("claude", { preferredProvider: "codex" }), ["claude"]);
   assert.deepEqual(resolveProviderOrder("codex"), ["codex"]);
 });
 
@@ -193,4 +207,21 @@ test("runWithProviders handles empty stdout on exit 0 and explicit provider isol
   assert.equal(result.output, null);
   assert.deepEqual(calls, ["claude"]);
   assert.equal(result.errors[0].reason, "empty_output");
+});
+
+test("resolveModel and listProviderOptions format provider and model options", () => {
+  assert.equal(resolveModel("agy", {}), "gemini-3.8-flash-low");
+  assert.equal(resolveModel("claude", { claude: "sonnet" }), "sonnet");
+  assert.equal(resolveModel("codex", { codex: "" }), "");
+
+  const options = listProviderOptions({ models: { claude: "sonnet" }, activeProvider: "claude" });
+  assert.deepEqual(options, [
+    { mode: "auto", label: "Auto", detail: "claude · sonnet" },
+    { mode: "agy", label: "agy", detail: "gemini-3.8-flash-low" },
+    { mode: "claude", label: "claude", detail: "sonnet" },
+    { mode: "codex", label: "codex", detail: "gpt-6-luna" },
+  ]);
+
+  const unresolved = listProviderOptions();
+  assert.equal(unresolved[0].detail, "Matches active CLI");
 });

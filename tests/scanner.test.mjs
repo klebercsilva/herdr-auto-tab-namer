@@ -56,7 +56,6 @@ test("scanTabs aborts rename if user manually renames tab while provider is runn
     renameTabFn: (id, name) => renames.push({ id, name }),
     hcFn: async () => ({ code: 0, stdout: "Working on checkout flow\n", stderr: "" }),
     execFn: async () => {
-      // User manually renames the tab while the LLM call is in flight.
       liveTab = { ...liveTab, name: "My Custom Name", named: true };
       return { code: 0, stdout: "Fix checkout flow\n", stderr: "" };
     },
@@ -86,9 +85,7 @@ test("scanTabs aborts rename and drops record if tab closes while provider is ru
     },
     records,
     mode: "claude",
-    force: true,
-    onlyTabId: "tab-1",
-    nowFn: () => 5000,
+    nowFn: () => 100 + NAMED_TAB_COOLDOWN_MS + 1000,
   });
 
   assert.deepEqual(renames, []);
@@ -96,46 +93,31 @@ test("scanTabs aborts rename and drops record if tab closes while provider is ru
   assert.equal(records["tab-1"], undefined);
 });
 
-test("manual Rename returning NONE does not hijack ownership of a manually named tab", async () => {
+test("scanTabs returning NONE on unnamed tab does not claim ownership or affect manually named tabs", async () => {
   const renames = [];
   const records = {};
-  const tab = { id: "tab-1", name: "Deploy Prod", named: true, settled: false, status: "idle", changed_at: 10 };
+  const unnamedTab = { id: "tab-1", name: "1", named: false, settled: false, status: "working", changed_at: 10 };
+  const manualTab = { id: "tab-2", name: "Deploy Prod", named: true, settled: false, status: "working", changed_at: 10 };
 
+  let execCalls = 0;
   await scanTabs({
-    spacesFn: () => [{ id: "s1", tabs: [tab] }],
-    panesFn: () => [makePane("tab-1", "t1")],
+    spacesFn: () => [{ id: "s1", tabs: [unnamedTab, manualTab] }],
+    panesFn: () => [makePane("tab-1", "t1"), makePane("tab-2", "t2")],
     renameTabFn: (id, name) => renames.push({ id, name }),
     hcFn: async () => ({ code: 0, stdout: "idle prompt\n", stderr: "" }),
-    execFn: async () => ({ code: 0, stdout: "NONE\n", stderr: "" }),
-    records,
-    mode: "claude",
-    force: true,
-    onlyTabId: "tab-1",
-    manual: true,
-    nowFn: () => 1000,
-  });
-
-  assert.deepEqual(renames, []);
-  assert.equal(records["tab-1"].name, null);
-
-  // Subsequent background scan must still respect manual ownership and skip this tab.
-  let execCalled = false;
-  await scanTabs({
-    spacesFn: () => [{ id: "s1", tabs: [tab] }],
-    panesFn: () => [makePane("tab-1", "t1")],
-    renameTabFn: (id, name) => renames.push({ id, name }),
-    hcFn: async () => ({ code: 0, stdout: "Totally different output\n", stderr: "" }),
     execFn: async () => {
-      execCalled = true;
-      return { code: 0, stdout: "Hijacked Title\n", stderr: "" };
+      execCalls++;
+      return { code: 0, stdout: "NONE\n", stderr: "" };
     },
     records,
     mode: "claude",
-    nowFn: () => 1000 + NAMED_TAB_COOLDOWN_MS + 1000,
+    nowFn: () => 1000,
   });
 
-  assert.equal(execCalled, false);
+  assert.equal(execCalls, 1);
   assert.deepEqual(renames, []);
+  assert.equal(records["tab-1"].name, null);
+  assert.equal(records["tab-2"], undefined);
 });
 
 test("scanTabs enforces unnamed, named, and failure retry cooldowns", async () => {
@@ -182,4 +164,28 @@ test("scanTabs enforces unnamed, named, and failure retry cooldowns", async () =
   now += NAMED_TAB_COOLDOWN_MS - 1_000;
   await runScan(async () => ({ code: 0, stdout: "Something else\n", stderr: "" }));
   assert.equal(execCalls, 2);
+});
+
+test("scanTabs uses Herdr agents() to select matching provider in auto mode", async () => {
+  const calls = [];
+  const records = {};
+  const tab = { id: "tab-1", name: "1", named: false, settled: false, status: "working", changed_at: 10 };
+
+  const res = await scanTabs({
+    spacesFn: () => [{ id: "s1", tabs: [tab] }],
+    panesFn: () => [makePane("tab-1", "t1", { program: { key: "program", name: "Terminal", agent: true } })],
+    agentsFn: () => [{ tab: "tab-1", address: "t1", focused: true, app: "claude-code", program: { key: "claude" } }],
+    renameTabFn: () => {},
+    hcFn: async () => ({ code: 0, stdout: "Investigating webhook retries\n", stderr: "" }),
+    execFn: async (bin) => {
+      calls.push(bin);
+      return { code: 0, stdout: "Fix webhook retries\n", stderr: "" };
+    },
+    records,
+    mode: "auto",
+    nowFn: () => 5000,
+  });
+
+  assert.equal(res.lastProvider, "claude");
+  assert.deepEqual(calls, ["claude"]);
 });

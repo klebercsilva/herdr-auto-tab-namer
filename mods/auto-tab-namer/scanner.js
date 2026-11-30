@@ -6,6 +6,7 @@ import {
   pickLeadPane,
 } from "./activity.js";
 import { collectTabContext, generateTabName } from "./namer.js";
+import { providerFromHerdrAgent } from "./providers.js";
 import { pruneRecords } from "./storage.js";
 
 export const UNNAMED_TAB_COOLDOWN_MS = 45_000;
@@ -19,6 +20,16 @@ export function indexPanesByTab(allPanes) {
     const list = byTab.get(pane.tab);
     if (list) list.push(pane);
     else byTab.set(pane.tab, [pane]);
+  }
+  return byTab;
+}
+
+export function indexAgentsByTab(allAgents) {
+  const byTab = new Map();
+  for (const agent of allAgents ?? []) {
+    if (!agent?.tab) continue;
+    const existing = byTab.get(agent.tab);
+    if (!existing || (!existing.focused && agent.focused)) byTab.set(agent.tab, agent);
   }
   return byTab;
 }
@@ -38,14 +49,6 @@ function collectLiveTabIds(allSpaces) {
     for (const tab of space.tabs ?? []) ids.add(tab.id);
   }
   return ids;
-}
-
-function selectTargetTabs(allSpaces, onlyTabId) {
-  if (onlyTabId) {
-    const match = findLiveTab(allSpaces, onlyTabId);
-    return match ? [match] : [];
-  }
-  return (allSpaces ?? []).flatMap((space) => space.tabs ?? []);
 }
 
 function cooldownFor(record, alreadyNamed) {
@@ -68,10 +71,11 @@ export function createRecord(tab, ctx, name, now, { failed = false } = {}) {
   };
 }
 
-async function processTab(tab, ctxArgs, summary) {
+async function processTab(tab, shared, summary) {
   const {
     spacesFn,
     panesByTab,
+    agentsByTab,
     renameTabFn,
     hcFn,
     execFn,
@@ -82,37 +86,37 @@ async function processTab(tab, ctxArgs, summary) {
     binCache,
     nowFn,
     logger,
-    force,
-    manual,
-  } = ctxArgs;
+  } = shared;
 
-  if (!force && tab.settled) return;
+  if (tab.settled) return;
 
   const lead = pickLeadPane(panesByTab.get(tab.id) ?? []);
   if (!lead) return;
 
   const record = records[tab.id];
-  if (!manual && !isAutoManaged(tab, lead, record?.name)) return;
+  if (!isAutoManaged(tab, lead, record?.name)) return;
 
   const alreadyNamed = hasNamedAutoTitle(tab, record);
-  if (!force && record?.at && nowFn() - record.at < cooldownFor(record, alreadyNamed)) return;
-  if (!force && isInactiveAgentTab(tab, lead, record)) return;
+  if (record?.at && nowFn() - record.at < cooldownFor(record, alreadyNamed)) return;
+  if (isInactiveAgentTab(tab, lead, record)) return;
 
   const ctx = await collectTabContext(tab, lead, { hcFn, logger });
-  if (!ctx || (!manual && ctx.trivial)) return;
-  if (!force && !record?.failed && record?.activityHash === ctx.activityHash) return;
+  if (!ctx || ctx.trivial) return;
+  if (!record?.failed && record?.activityHash === ctx.activityHash) return;
 
   const currentName = alreadyNamed ? tab.name : null;
-  if (!force && currentName && existingNameStillFits(currentName, ctx, record)) {
+  if (currentName && existingNameStillFits(currentName, ctx, record)) {
     records[tab.id] = createRecord(tab, ctx, currentName, nowFn(), { failed: false });
     summary.recordsDirty = true;
     return;
   }
 
+  const preferredProvider = providerFromHerdrAgent(agentsByTab.get(tab.id) ?? lead);
   const result = await generateTabName(ctx, {
     mode,
+    preferredProvider,
     models,
-    currentName: manual ? null : currentName,
+    currentName,
     homeDir,
     execFn,
     binCache,
@@ -129,7 +133,7 @@ async function processTab(tab, ctxArgs, summary) {
     }
     return;
   }
-  if (!manual && !isAutoManaged(liveTab, lead, record?.name)) return;
+  if (!isAutoManaged(liveTab, lead, record?.name)) return;
 
   const now = nowFn();
   if (result.name && result.name !== liveTab.name) {
@@ -148,6 +152,7 @@ async function processTab(tab, ctxArgs, summary) {
 export async function scanTabs({
   spacesFn,
   panesFn,
+  agentsFn = () => [],
   renameTabFn,
   hcFn,
   execFn,
@@ -158,18 +163,16 @@ export async function scanTabs({
   binCache = null,
   nowFn = Date.now,
   logger = null,
-  force = false,
-  onlyTabId = null,
-  manual = false,
 }) {
-  const initialSpaces = spacesFn() ?? [];
-  const targetTabs = selectTargetTabs(initialSpaces, onlyTabId);
+  const targetTabs = (spacesFn() ?? []).flatMap((space) => space.tabs ?? []);
   const panesByTab = indexPanesByTab(panesFn());
+  const agentsByTab = indexAgentsByTab(agentsFn());
 
   const summary = { renamedCount: 0, failedCount: 0, lastProvider: null, recordsDirty: false };
   const shared = {
     spacesFn,
     panesByTab,
+    agentsByTab,
     renameTabFn,
     hcFn,
     execFn,
@@ -180,15 +183,13 @@ export async function scanTabs({
     binCache,
     nowFn,
     logger,
-    force,
-    manual,
   };
 
   for (const tab of targetTabs) {
     await processTab(tab, shared, summary);
   }
 
-  if (!onlyTabId && pruneRecords(records, collectLiveTabIds(spacesFn()))) {
+  if (pruneRecords(records, collectLiveTabIds(spacesFn()))) {
     summary.recordsDirty = true;
   }
 

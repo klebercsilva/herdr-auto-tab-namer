@@ -3,16 +3,6 @@
   "title": "Auto Tab Namer",
   "palette": [
     {
-      "title": "Auto-name: Rename current tab",
-      "command": "auto-tab-namer.rename-current",
-      "words": "tab rename title ai agy claude codex"
-    },
-    {
-      "title": "Auto-name: Rename all tabs",
-      "command": "auto-tab-namer.rename-all",
-      "words": "tab rename all title ai agy claude codex"
-    },
-    {
       "title": "Auto-name: Toggle automatic tab naming",
       "command": "auto-tab-namer.toggle",
       "words": "tab rename auto toggle on off"
@@ -20,7 +10,7 @@
     {
       "title": "Auto-name: Cycle provider (auto / agy / claude / codex)",
       "command": "auto-tab-namer.cycle-provider",
-      "words": "tab provider switch agy claude codex auto"
+      "words": "tab provider switch agy claude codex auto model"
     },
     {
       "title": "Auto-name: Use provider auto",

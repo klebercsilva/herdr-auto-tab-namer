@@ -107,3 +107,41 @@ test("generateTabName marks failure when all providers fail and falls back to he
   assert.equal(noFallbackRes.name, null);
   assert.equal(noFallbackRes.failed, true);
 });
+
+test("generateTabName in auto mode prioritizes the CLI matching the active session", async () => {
+  const calls = [];
+  const execFn = async (bin, args) => {
+    calls.push({ bin, args });
+    if (bin === "claude") return { code: 0, stdout: "Fix billing query\n", stderr: "" };
+    if (bin === "codex") return { code: 0, stdout: "Refactor auth guard\n", stderr: "" };
+    return { code: 0, stdout: "Update status bar\n", stderr: "" };
+  };
+
+  const claudeCtx = {
+    program: "Claude Code",
+    programKey: "claude",
+    lead: { app: "claude-code", program: { key: "claude", name: "Claude Code" } },
+    folder: "workspace/app",
+    branch: "main",
+    title: "Claude Code",
+    stableText: "Optimizing billing SQL query",
+  };
+  const claudeRes = await generateTabName(claudeCtx, { mode: "auto", execFn });
+  assert.equal(claudeRes.provider, "claude");
+  assert.equal(calls[0].bin, "claude");
+  assert.equal(calls[0].args.includes("haiku"), true);
+
+  const codexCtx = {
+    program: "Codex",
+    programKey: "codex",
+    lead: { app: "codex", program: { key: "codex", name: "Codex" } },
+    folder: "workspace/app",
+    branch: "main",
+    title: "Codex",
+    stableText: "Refactoring auth guard middleware",
+  };
+  const codexRes = await generateTabName(codexCtx, { mode: "auto", execFn });
+  assert.equal(codexRes.provider, "codex");
+  assert.equal(calls[1].bin, "codex");
+  assert.equal(calls[1].args.includes("gpt-6-luna"), true);
+});

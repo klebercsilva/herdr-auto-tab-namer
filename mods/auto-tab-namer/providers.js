@@ -15,6 +15,15 @@ const CODEX_EXEC_TIMEOUT_MS = 30_000;
 const TIMEOUT_ERROR_RE = /timed?\s*out|etimedout|deadline/i;
 const MISSING_BIN_ERROR_RE = /enoent|not found|no such file|cannot find|failed to spawn/i;
 
+// Maps Herdr's AgentInfo `app` (OSC 7501) and `program.key` identifiers to provider modes.
+const HERDR_AGENT_TO_PROVIDER = {
+  antigravity: "agy",
+  agy: "agy",
+  claude: "claude",
+  "claude-code": "claude",
+  codex: "codex",
+};
+
 const PROVIDER_REGISTRY = {
   agy: {
     timeout: AGY_EXEC_TIMEOUT_MS,
@@ -66,9 +75,20 @@ export function nextProviderMode(current) {
   return PROVIDER_MODES[(idx + 1) % PROVIDER_MODES.length];
 }
 
-export function resolveProviderOrder(mode) {
+export function providerFromHerdrAgent(agent) {
+  if (!agent || typeof agent !== "object") return null;
+  const app = typeof agent.app === "string" ? agent.app.toLowerCase() : "";
+  const key = typeof agent.program?.key === "string" ? agent.program.key.toLowerCase() : "";
+  return HERDR_AGENT_TO_PROVIDER[app] ?? HERDR_AGENT_TO_PROVIDER[key] ?? null;
+}
+
+export function resolveProviderOrder(mode, { preferredProvider = null } = {}) {
   const normalized = normalizeProviderMode(mode);
-  return normalized === "auto" ? [...AUTO_PROVIDER_ORDER] : [normalized];
+  if (normalized !== "auto") return [normalized];
+  if (preferredProvider && AUTO_PROVIDER_ORDER.includes(preferredProvider)) {
+    return [preferredProvider, ...AUTO_PROVIDER_ORDER.filter((p) => p !== preferredProvider)];
+  }
+  return [...AUTO_PROVIDER_ORDER];
 }
 
 function candidateBins(name, homeDir) {
@@ -77,10 +97,27 @@ function candidateBins(name, homeDir) {
   return [name, localBin, `/opt/homebrew/bin/${name}`, `/usr/local/bin/${name}`].filter(Boolean);
 }
 
-function resolveModel(provider, models) {
+export function resolveModel(provider, models) {
   const override = models && typeof models === "object" ? models[provider] : undefined;
   if (override === undefined) return DEFAULT_MODELS[provider] ?? "";
   return typeof override === "string" ? override.trim() : "";
+}
+
+export function listProviderOptions({ models = {}, activeProvider = null } = {}) {
+  const matched = AUTO_PROVIDER_ORDER.includes(activeProvider) ? activeProvider : null;
+  const matchedModel = matched ? resolveModel(matched, models) : "";
+  const autoDetail = matched
+    ? (matchedModel ? `${matched} · ${matchedModel}` : matched)
+    : "Matches active CLI";
+
+  return [
+    { mode: "auto", label: "Auto", detail: autoDetail },
+    ...AUTO_PROVIDER_ORDER.map((provider) => ({
+      mode: provider,
+      label: provider,
+      detail: resolveModel(provider, models) || "default model",
+    })),
+  ];
 }
 
 export function classifyExecError(err) {
@@ -113,9 +150,9 @@ function orderedBins(spec, binCache) {
 
 export async function runWithProviders(
   prompt,
-  { mode = "auto", models = {}, homeDir = "", execFn, binCache = null, logger = null } = {}
+  { mode = "auto", preferredProvider = null, models = {}, homeDir = "", execFn, binCache = null, logger = null } = {}
 ) {
-  const order = resolveProviderOrder(mode);
+  const order = resolveProviderOrder(mode, { preferredProvider });
   const errors = [];
 
   for (const provider of order) {
