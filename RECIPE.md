@@ -6,10 +6,10 @@ Automatically renames Herdr Desktop tabs with a concise 2 to 4 word description 
 
 ## What you see
 
-- A single 28px-tall, 256px-wide horizontal strip docked to the right of `workspace-status` in the bottom status bar, using `theme().chrome` background, a 1px top `theme().border`, `11.8px` UI text in `theme().muted`, `10px` horizontal padding, and `6px` gap between controls.
-- Left control (`auto-name-toggle`): a 20px-tall pill (`6px` horizontal padding, `4px` radius, `5px` gap) with either a 6px status dot (`theme().done` when enabled, `theme().dim` when disabled) or an 11px spinning `mods/workspace-chrome/spinner.svg` in `theme().working` while a scan is running, followed by `Auto-name` or `Auto-name off`.
-- Middle control (`auto-name-provider`): a 20px-tall pill (`6px` horizontal padding, `4px` radius, `theme().dim` text) displaying the active provider mode (`auto`, `auto:<active>`, `agy`, `claude`, or `codex`).
-- Right control (`auto-name-now`): a 20px-tall pill (`6px` horizontal padding, `4px` radius) showing `Rename` (`theme().muted`) or `Naming…` (`theme().dim`) while busy.
+- A single 28px-tall, 304px-wide horizontal strip docked to the right of `workspace-status` in the bottom status bar, using `theme().chrome` background, a 1px top `theme().border`, `11.5px` UI text in `theme().muted`, `6px` horizontal padding, and `4px` gap between controls.
+- Left control (`auto-name-toggle`): a 20px-tall pill (`5px` horizontal padding, `4px` radius, `4px` gap) with either a 6px status dot (`theme().done` when enabled, `theme().dim` when disabled) or an 11px spinning `mods/workspace-chrome/spinner.svg` in `theme().working` while a scan is running, followed by `Auto Rename Tabs` or `Auto Rename Tabs off`.
+- Middle control (`auto-name-provider`): a 20px-tall pill (`5px` horizontal padding, `4px` radius, `theme().dim` text) displaying the active provider mode (`auto`, `auto:<active>`, `agy`, `claude`, or `codex`).
+- Right control (`auto-name-now`): a 20px-tall pill (`5px` horizontal padding, `4px` radius) showing `Rename` (`theme().muted`) or `Naming…` (`theme().dim`) while busy.
 - All three controls highlight with `theme().hover` background and `theme().foreground` text on hover.
 
 ## How it behaves
@@ -25,7 +25,7 @@ Automatically renames Herdr Desktop tabs with a concise 2 to 4 word description 
   - Already-named tabs reuse their existing name without calling a model provider when the context (program/folder/branch) is unchanged and either token Jaccard similarity is `>= 0.55` or at least half of the current name's topic keywords still appear in recent output.
   - When a provider IS called for an already-named tab, the prompt includes the current tab name and instructs the model to reply `KEEP` if it still fits.
 - Polling pauses automatically when `window()?.visible === false` and resumes on the next `render()` when the window is visible again.
-- Clicking `Auto-name` toggles automatic naming on/off (triggering a scan when turned back on).
+- Clicking `Auto Rename Tabs` toggles automatic naming on/off (triggering a scan when turned back on).
 - Clicking the provider pill cycles `auto` -> `agy` -> `claude` -> `codex` -> `auto`.
 - Clicking `Rename` forces an immediate rename of the currently focused tab, even if manually named earlier; if no new description is detected, it posts an info toast (`notify`).
 - Command Palette actions registered via `mod.json`:
@@ -38,8 +38,8 @@ Automatically renames Herdr Desktop tabs with a concise 2 to 4 word description 
 
 ## Built from
 
-- Mod folder: `mods/auto-tab-namer/` containing `mod.json`, `main.js`, `namer.js`, `activity.js`, and `providers.js`.
-- Docking in a cloned `main` layout (`herdr-app do layout.clone '{"name":"main","as":"auto-tabs"}'`): replace the bottom `status` block with a 28px non-resizable `row` (`id: "status-bar"`) containing `workspace-status` (`weight: 1`) on the left and `auto-tab-namer` (`px: 256`) on the right.
+- Mod folder: `mods/auto-tab-namer/` containing `mod.json`, `main.js`, `scanner.js`, `storage.js`, `namer.js`, `activity.js`, and `providers.js`.
+- Docking in a cloned `main` layout (`herdr-app do layout.clone '{"name":"main","as":"auto-tabs"}'`): replace the bottom `status` block with a 28px non-resizable `row` (`id: "status-bar"`) containing `workspace-status` (`weight: 1`) on the left and `auto-tab-namer` (`px: 304`) on the right.
 - Optional `props`: `{ provider?: "auto" | "agy" | "claude" | "codex", models?: { agy?: string, claude?: string, codex?: string } }`.
 - `herdr` imports used: `spaces`, `panes`, `focused`, `run`, `theme`, `window`, `checking`, `nextCommand`, `notify`, `props`, `exec`, `hc`, `home`.
 - App commands called: `tab.rename { id, name }`.
@@ -65,5 +65,5 @@ Automatically renames Herdr Desktop tabs with a concise 2 to 4 word description 
 - `node --test tests/*.test.mjs` passes all provider, activity, and name-reuse unit tests.
 - `herdr-app check ~/.config/herdr-app/mods/auto-tab-namer` exits 0 (`check passed`).
 - `herdr-app status` reports `"errors": []` and the cloned layout is active.
-- Clicking `Auto-name`, the provider pill, and `Rename` works live without layout clipping or errors.
+- Clicking `Auto Rename Tabs`, the provider pill, and `Rename` works live without layout clipping or errors.
 - `herdr-app shot` confirms the status-bar controls align cleanly with `workspace-status`.

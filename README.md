@@ -6,19 +6,20 @@ A [Herdr Desktop](https://herdr.dev) mod that automatically renames tabs with a 
 
 ## Features
 
-- **Multi-provider AI naming**: Works with Antigravity CLI (`agy`), Claude Code (`claude`), and OpenAI Codex (`codex`), plus a local title/branch heuristic fallback when no CLI is available.
-- **Auto-detect or pin a provider**: Defaults to `auto` (tries `agy` -> `claude` -> `codex`), or switch directly to `agy`, `claude`, or `codex` from the status bar or Command Palette.
-- **Respects manual names**: Tracks auto-assigned names in `localStorage` so tabs you rename yourself (`F2` or double-click) are never overwritten by background scans.
+- **Multi-provider AI naming**: Works with Antigravity CLI (`agy`), Claude Code (`claude`), and OpenAI Codex (`codex`), plus a local terminal-title and git-branch fallback when no CLI is available.
+- **Auto-detect or pin a provider**: Defaults to `auto` (`agy` -> `claude` -> `codex`), caches resolved binary paths (`PATH`, `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`), fails over cleanly on timeouts without retrying duplicate paths, and can be pinned to any provider from the status bar or Command Palette.
+- **Respects manual names**: Tracks auto-assigned names in `localStorage` and re-verifies live tab state right before renaming, so tabs renamed manually (`F2` or double-click) — even while a scan is in flight — are never overwritten or hijacked.
 - **Cost-conscious & idle-aware**:
-  - Skips inactive already-named agent tabs (`idle`/`blocked` with unchanged state/cwd/branch) without even calling `hc read`.
-  - Strips volatile terminal noise (timestamps, elapsed durations, spinners, percentages, token/cost statuslines) before hashing activity.
-  - Reuses the existing tab name whenever the task context is still relevant (same cwd/branch/program with high token overlap or matching topic keywords) and uses a 5-minute re-check cooldown for already-named tabs.
-  - Passes the current name to the provider with a `KEEP` rule so the model avoids unnecessary churn even after real activity.
-  - Pauses polling while the window is hidden (`window()?.visible === false`) and uses non-persistent CLI flags (`--no-session-persistence`, `--ephemeral`).
+  - Skips inactive already-named agent tabs (`idle`/`blocked` with unchanged state, `cwd`, and git `branch`) without calling `hc read`.
+  - Detects idle shells (including long and two-line prompts such as Starship/Powerlevel10k) and skips them during background scans.
+  - Strips ANSI/control bytes and volatile statusline noise (timestamps, durations, spinners, percentages, telemetry bars) before hashing and prompting.
+  - Reuses the existing tab name when context (`program`, `folder`, `branch`) is unchanged and token overlap or keyword match remains high, with cooldowns of 45s (unnamed), 60s (after provider failure), and 5m (already named).
+  - Passes the current name with a `KEEP` rule and wraps terminal output in `<terminal_output>` delimiters.
+  - Pauses polling while the window is hidden (`window()?.visible === false`), cleans up timers on `close()`, and uses non-persistent CLI flags (`--no-session-persistence`, `--ephemeral`).
 - **Status-bar controls & Command Palette**:
-  - Click `Auto-name` in the bottom-right status bar to toggle automatic renaming on/off.
+  - Click `Auto Rename Tabs` in the bottom-right status bar to toggle automatic renaming on/off.
   - Click the provider pill (`auto`, `agy`, `claude`, `codex`) to cycle providers.
-  - Click `Rename` to immediately rename the active tab.
+  - Click `Rename` to rename the active tab immediately (queued automatically if a background scan is already running, with clear warning toasts on provider failure).
   - Command Palette actions: `Rename current tab`, `Rename all tabs`, `Toggle automatic tab naming`, `Cycle provider`, and `Use provider <auto|agy|claude|codex>`.
 
 ## Supported Providers
@@ -32,17 +33,27 @@ A [Herdr Desktop](https://herdr.dev) mod that automatically renames tabs with a 
 ## Requirements
 
 - [Herdr Desktop](https://herdr.dev) (`herdr-app` + `herdr-core` / `hc`)
-- Any one of `agy`, `claude`, or `codex` on your `PATH` (optional — falls back to terminal title and git branch heuristics if none are available)
+- Any one of `agy`, `claude`, or `codex` installed (optional — falls back to non-generic terminal title or non-default git branch name if unavailable)
 
 ## Installation
 
-1. Copy `mods/auto-tab-namer` into your Herdr Desktop config folder:
+### Option 1: Install via your Herdr agent (recommended)
+
+This repository follows the [herdr.dev/mods](https://herdr.dev/mods) structure (`mods/auto-tab-namer/`, [RECIPE.md](RECIPE.md), and `preview.png`). Ask your coding agent inside Herdr:
+
+> Install the Herdr mod from `https://github.com/klebercsilva/herdr-auto-tab-namer`
+
+Your agent will inspect [RECIPE.md](RECIPE.md), copy `mods/auto-tab-namer/` into `~/.config/herdr-app/mods/`, dock it into a cloned layout, and validate it with `herdr-app check`. Note that this mod invokes `hc read` and local AI CLIs via `exec`.
+
+### Option 2: Manual installation
+
+1. Copy **only** `mods/auto-tab-namer` into your Herdr Desktop config folder (leave out `RECIPE.md`, `preview.png`, `tests/`, and `package.json`):
 
 ```sh
 cp -R mods/auto-tab-namer ~/.config/herdr-app/mods/auto-tab-namer
 ```
 
-2. Clone the shipped `main` layout (shipped layouts are overwritten on Herdr startup):
+2. Clone the shipped `main` layout (shipped layouts are overwritten on Herdr startup; `mod.json` uses `"place": "none"` so this mod docks inside the existing bottom status bar rather than adding a second bar):
 
 ```sh
 herdr-app do layout.clone '{"name":"main","as":"auto-tabs"}'
@@ -66,7 +77,7 @@ herdr-app do layout.clone '{"name":"main","as":"auto-tabs"}'
     {
       "id": "tab-namer",
       "type": "block",
-      "size": { "px": 256 },
+      "size": { "px": 304 },
       "content": { "mod": "auto-tab-namer" }
     }
   ]
@@ -82,13 +93,13 @@ herdr-app status
 
 ## Configuration
 
-You can optionally configure default provider and model overrides via layout `props`:
+You can optionally configure the default provider and model overrides via layout `props` (pass `""` to omit `--model` for a provider):
 
 ```json
 {
   "id": "tab-namer",
   "type": "block",
-  "size": { "px": 256 },
+  "size": { "px": 304 },
   "content": {
     "mod": "auto-tab-namer",
     "props": {
@@ -103,12 +114,30 @@ You can optionally configure default provider and model overrides via layout `pr
 }
 ```
 
-## Tests
+## Module Layout
 
-Run the mocked unit tests (no live CLI calls):
+All runtime mod code lives under `mods/auto-tab-namer/` with zero external dependencies:
+
+- `main.js` — GPUI status-bar view, timer/visibility lifecycle, command dispatch, and notifications
+- `scanner.js` — Tab scan orchestration, cooldowns, live-state race checks, and ownership rules
+- `namer.js` — Terminal context collection (`hc read`), prompt execution, and fallback selection
+- `activity.js` — ANSI/noise stripping, token similarity, trivial-shell detection, directive parsing, and label sanitization
+- `providers.js` — Provider registry (`agy`, `claude`, `codex`), binary path caching, and exec error classification
+- `storage.js` — Safe `localStorage` persistence and stale-tab record pruning
+- `mod.json` — Mod metadata (`place: "none"`) and Command Palette commands
+
+## Tests & Validation
+
+Run the mocked unit tests (no live CLI calls, Node built-in test runner):
 
 ```sh
-node --test tests/*.test.mjs
+npm test
+```
+
+Validate the mod with Herdr Desktop:
+
+```sh
+herdr-app check ./mods/auto-tab-namer
 ```
 
 ## License

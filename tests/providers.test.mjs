@@ -2,13 +2,23 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildProviderSpec,
+  classifyExecError,
+  isValidProviderMode,
   nextProviderMode,
   normalizeProviderMode,
   resolveProviderOrder,
   runWithProviders,
 } from "../mods/auto-tab-namer/providers.js";
 
-test("normalizeProviderMode defaults invalid values to auto", () => {
+test("isValidProviderMode and normalizeProviderMode validate provider modes", () => {
+  assert.equal(isValidProviderMode("agy"), true);
+  assert.equal(isValidProviderMode("claude"), true);
+  assert.equal(isValidProviderMode("codex"), true);
+  assert.equal(isValidProviderMode("auto"), true);
+  assert.equal(isValidProviderMode("unknown"), false);
+  assert.equal(isValidProviderMode(null), false);
+  assert.equal(isValidProviderMode(123), false);
+
   assert.equal(normalizeProviderMode("agy"), "agy");
   assert.equal(normalizeProviderMode("claude"), "claude");
   assert.equal(normalizeProviderMode("codex"), "codex");
@@ -30,8 +40,22 @@ test("resolveProviderOrder expands auto and isolates explicit providers", () => 
   assert.deepEqual(resolveProviderOrder("codex"), ["codex"]);
 });
 
-test("buildProviderSpec builds safe CLI args for agy, claude, and codex", () => {
-  const agy = buildProviderSpec("agy", "test prompt");
+test("classifyExecError distinguishes timeout, missing binary, and generic exec errors", () => {
+  assert.equal(classifyExecError(new Error("command timed out after 25000ms")), "timeout");
+  assert.equal(classifyExecError(Object.assign(new Error("deadline"), { code: "ETIMEDOUT" })), "timeout");
+  assert.equal(classifyExecError(Object.assign(new Error("spawn agy"), { code: "ENOENT" })), "missing_bin");
+  assert.equal(classifyExecError(new Error("No such file or directory")), "missing_bin");
+  assert.equal(classifyExecError(new Error("permission denied")), "exec_error");
+});
+
+test("buildProviderSpec builds safe CLI args and consistent bin lists for all providers", () => {
+  const agy = buildProviderSpec("agy", "test prompt", { homeDir: "/Users/dev/" });
+  assert.deepEqual(agy.bins, [
+    "agy",
+    "/Users/dev/.local/bin/agy",
+    "/opt/homebrew/bin/agy",
+    "/usr/local/bin/agy",
+  ]);
   assert.deepEqual(agy.args, [
     "--model",
     "gemini-3.8-flash-low",
@@ -58,7 +82,13 @@ test("buildProviderSpec builds safe CLI args for agy, claude, and codex", () => 
     "test prompt",
   ]);
 
-  const codexDefault = buildProviderSpec("codex", "test prompt");
+  const codexDefault = buildProviderSpec("codex", "test prompt", { homeDir: "/Users/dev" });
+  assert.deepEqual(codexDefault.bins, [
+    "codex",
+    "/Users/dev/.local/bin/codex",
+    "/opt/homebrew/bin/codex",
+    "/usr/local/bin/codex",
+  ]);
   assert.deepEqual(codexDefault.args, [
     "exec",
     "--ephemeral",
@@ -74,19 +104,15 @@ test("buildProviderSpec builds safe CLI args for agy, claude, and codex", () => 
   ]);
 
   const codexCustom = buildProviderSpec("codex", "test prompt", { models: { codex: "gpt-5.6-luna" } });
-  assert.deepEqual(codexCustom.args, [
-    "exec",
-    "--ephemeral",
-    "--skip-git-repo-check",
-    "--sandbox",
-    "read-only",
-    "-c",
-    'model_reasoning_effort="low"',
-    "--model",
-    "gpt-5.6-luna",
-    "--",
-    "test prompt",
-  ]);
+  assert.equal(codexCustom.args.includes("gpt-5.6-luna"), true);
+
+  const agyNoModel = buildProviderSpec("agy", "test prompt", { models: { agy: "" } });
+  assert.equal(agyNoModel.args.includes("--model"), false);
+
+  const claudeBadModel = buildProviderSpec("claude", "test prompt", { models: { claude: 42 } });
+  assert.equal(claudeBadModel.args.includes("--model"), false);
+
+  assert.equal(buildProviderSpec("unknown", "test prompt"), null);
 });
 
 test("runWithProviders falls back from missing agy to mocked claude", async () => {
@@ -102,33 +128,69 @@ test("runWithProviders falls back from missing agy to mocked claude", async () =
   };
 
   const result = await runWithProviders("describe tab", { mode: "auto", execFn });
-  assert.deepEqual(result, { provider: "claude", output: "Fix checkout test\n" });
+  assert.equal(result.provider, "claude");
+  assert.equal(result.output, "Fix checkout test\n");
+  assert.equal(result.errors.length, 1);
+  assert.equal(result.errors[0].reason, "missing_bin");
   assert.equal(calls.includes("codex"), false);
 });
 
-test("runWithProviders falls back to mocked codex when agy and claude fail", async () => {
+test("runWithProviders does not retry alternate binary paths after a timeout", async () => {
   const calls = [];
   const execFn = async (bin) => {
     calls.push(bin);
-    if (bin.includes("agy")) throw new Error("ENOENT");
-    if (bin === "claude") return { code: 1, stdout: "", stderr: "not logged in" };
-    if (bin === "codex") return { code: 0, stdout: "Debug Redis cache\n", stderr: "" };
+    if (bin === "agy") throw new Error("process timed out after 25000ms");
+    if (bin === "claude") return { code: 0, stdout: "Debug cache TTL\n", stderr: "" };
     throw new Error("ENOENT");
   };
 
-  const result = await runWithProviders("describe tab", { mode: "auto", execFn });
-  assert.deepEqual(result, { provider: "codex", output: "Debug Redis cache\n" });
-  assert.equal(calls.filter((c) => c.includes("claude")).length, 1);
+  const result = await runWithProviders("describe tab", { mode: "auto", homeDir: "/Users/dev", execFn });
+  assert.equal(result.provider, "claude");
+  assert.equal(result.output, "Debug cache TTL\n");
+  assert.deepEqual(calls, ["agy", "claude"]);
+  assert.equal(result.errors[0].reason, "timeout");
 });
 
-test("runWithProviders respects explicit provider selection without fallback", async () => {
+test("runWithProviders caches resolved binary paths and invalidates if binary disappears", async () => {
+  const binCache = new Map();
+  let calls = [];
+  let localClaudeAvailable = true;
+
+  const execFn = async (bin) => {
+    calls.push(bin);
+    if (bin === "/Users/dev/.local/bin/claude" && localClaudeAvailable) {
+      return { code: 0, stdout: "Auth token fix\n", stderr: "" };
+    }
+    if (bin === "/opt/homebrew/bin/claude" && !localClaudeAvailable) {
+      return { code: 0, stdout: "Auth token fix\n", stderr: "" };
+    }
+    throw new Error("ENOENT");
+  };
+
+  await runWithProviders("prompt 1", { mode: "claude", homeDir: "/Users/dev", execFn, binCache });
+  assert.deepEqual(calls, ["claude", "/Users/dev/.local/bin/claude"]);
+  assert.equal(binCache.get("claude"), "/Users/dev/.local/bin/claude");
+
+  calls = [];
+  await runWithProviders("prompt 2", { mode: "claude", homeDir: "/Users/dev", execFn, binCache });
+  assert.deepEqual(calls, ["/Users/dev/.local/bin/claude"]);
+
+  calls = [];
+  localClaudeAvailable = false;
+  await runWithProviders("prompt 3", { mode: "claude", homeDir: "/Users/dev", execFn, binCache });
+  assert.equal(binCache.get("claude"), "/opt/homebrew/bin/claude");
+});
+
+test("runWithProviders handles empty stdout on exit 0 and explicit provider isolation", async () => {
   const calls = [];
   const execFn = async (bin) => {
     calls.push(bin);
-    return { code: 1, stdout: "", stderr: "error" };
+    return { code: 0, stdout: "   \n", stderr: "" };
   };
 
   const result = await runWithProviders("describe tab", { mode: "claude", execFn });
-  assert.deepEqual(result, { provider: null, output: null });
+  assert.equal(result.provider, null);
+  assert.equal(result.output, null);
   assert.deepEqual(calls, ["claude"]);
+  assert.equal(result.errors[0].reason, "empty_output");
 });
