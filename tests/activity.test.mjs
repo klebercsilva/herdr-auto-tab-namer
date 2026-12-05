@@ -20,6 +20,7 @@ import {
   stripAnsi,
   stripVolatileNoise,
   tokenSimilarity,
+  toTitleCase,
 } from "../mods/auto-tab-namer/activity.js";
 
 test("stripAnsi removes OSC, CSI, carriage returns, and C0 control bytes", () => {
@@ -181,11 +182,22 @@ test("isGenericTitle and heuristicLabel handle paths, hosts, and feature branche
   assert.equal(isGenericTitle("Billing API", { ...lead, title: "Billing API" }), false);
 
   assert.equal(heuristicLabel({ title: "Billing API", branch: "main", lead: { ...lead, title: "Billing API" } }), "Billing API");
-  assert.equal(heuristicLabel({ title: "zsh", branch: "feat/oauth-refresh", lead: { ...lead, title: "zsh" } }), "oauth refresh");
+  assert.equal(heuristicLabel({ title: "zsh", branch: "feat/oauth-refresh", lead: { ...lead, title: "zsh" } }), "Oauth Refresh");
   assert.equal(heuristicLabel({ title: "zsh", branch: "main", lead: { ...lead, title: "zsh" } }), null);
 });
 
-test("parseDirective and sanitizeLabel handle formatted directives and preserve valid error/failed titles", () => {
+test("toTitleCase formats labels while preserving acronyms and camelCase identifiers", () => {
+  assert.equal(toTitleCase("Job search discovery sweep"), "Job Search Discovery Sweep");
+  assert.equal(toTitleCase("Review auth PR"), "Review Auth PR");
+  assert.equal(toTitleCase("Fix OAuth token"), "Fix OAuth Token");
+  assert.equal(toTitleCase("macOS sandbox fix"), "macOS Sandbox Fix");
+  assert.equal(toTitleCase("CI/CD deploy check"), "CI/CD Deploy Check");
+  assert.equal(toTitleCase("auto-tab namer"), "Auto-Tab Namer");
+  assert.equal(toTitleCase("next.js route handler"), "Next.js Route Handler");
+  assert.equal(toTitleCase("JOB SEARCH DISCOVERY SWEEP"), "Job Search Discovery Sweep");
+});
+
+test("parseDirective and sanitizeLabel enforce Title Case, max 4 words, and preserve valid error/failed titles", () => {
   assert.equal(parseDirective("KEEP"), "KEEP");
   assert.equal(parseDirective("`KEEP.`"), "KEEP");
   assert.equal(parseDirective("```\nNONE.\n```"), "NONE");
@@ -197,13 +209,18 @@ test("parseDirective and sanitizeLabel handle formatted directives and preserve 
   assert.equal(sanitizeLabel("Sorry, I cannot name this tab"), null);
   assert.equal(sanitizeLabel("Failed to connect to daemon"), null);
 
-  assert.equal(sanitizeLabel("Error boundary fix"), "Error boundary fix");
-  assert.equal(sanitizeLabel("Failed login tests"), "Failed login tests");
-  assert.equal(sanitizeLabel("Fix invoice deadlock"), "Fix invoice deadlock");
-  assert.equal(sanitizeLabel("Refactor authentication middleware pipeline tests"), "Refactor authentication");
+  assert.equal(sanitizeLabel("Error boundary fix"), "Error Boundary Fix");
+  assert.equal(sanitizeLabel("Failed login tests"), "Failed Login Tests");
+  assert.equal(sanitizeLabel("Fix invoice deadlock"), "Fix Invoice Deadlock");
+  assert.equal(sanitizeLabel("Job search discovery sweep"), "Job Search Discovery Sweep");
+  assert.equal(sanitizeLabel("Job search - discovery sweep"), "Job Search Discovery Sweep");
+  assert.equal(sanitizeLabel("Fix login token bug today"), "Fix Login Token Bug");
+  assert.equal(sanitizeLabel("Fix Stripe webhook in production"), "Fix Stripe Webhook");
+  assert.equal(sanitizeLabel("Port parser to C++ runtime"), "Port Parser To C++");
+  assert.equal(sanitizeLabel("Refactor authentication middleware pipeline tests"), "Refactor Authentication");
 });
 
-test("buildPrompt includes KEEP rule, untrusted data delimiters, and stableText", () => {
+test("buildPrompt includes Title Case, 2-3 word preference, max 4 words, KEEP rule, and stableText", () => {
   const prompt = buildPrompt(
     {
       program: "Antigravity",
@@ -213,9 +230,12 @@ test("buildPrompt includes KEEP rule, untrusted data delimiters, and stableText"
       tail: "Model: X | Ctx: 10k\nrunning tests",
       stableText: "running tests",
     },
-    { currentName: "Fix statusline metrics" }
+    { currentName: "Fix Statusline Metrics" }
   );
-  assert.ok(prompt.includes('Current tab name is "Fix statusline metrics"'));
+  assert.ok(prompt.includes("Title Case"));
+  assert.ok(prompt.includes("Prefer 2 to 3 words; use 4 words only when needed for clarity, never more than 4 words."));
+  assert.ok(prompt.includes('"Job Search Discovery Sweep"'));
+  assert.ok(prompt.includes('Current tab name is "Fix Statusline Metrics"'));
   assert.ok(prompt.includes("reply with exactly KEEP"));
   assert.ok(prompt.includes("<terminal_output>\nrunning tests\n</terminal_output>"));
   assert.equal(prompt.includes("Ctx: 10k"), false);

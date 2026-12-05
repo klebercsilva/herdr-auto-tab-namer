@@ -73,7 +73,8 @@ export async function generateTabName(
     logger = null,
   } = {}
 ) {
-  const { provider, output, errors } = await runWithProviders(buildPrompt(ctx, { currentName }), {
+  const normalizedCurrent = currentName ? sanitizeLabel(currentName) ?? currentName : null;
+  const { provider, output, errors } = await runWithProviders(buildPrompt(ctx, { currentName: normalizedCurrent }), {
     mode,
     preferredProvider: preferredProvider ?? providerFromHerdrAgent(ctx.lead),
     models,
@@ -85,8 +86,8 @@ export async function generateTabName(
 
   if (provider) {
     const directive = parseDirective(output);
-    if (directive === "KEEP" && currentName) {
-      return { name: currentName, provider, kept: true, failed: false, errors };
+    if (directive === "KEEP" && normalizedCurrent) {
+      return { name: normalizedCurrent, provider, kept: true, failed: false, errors };
     }
     if (directive === "NONE") {
       return { name: null, provider, kept: false, failed: false, errors };
@@ -96,14 +97,14 @@ export async function generateTabName(
     if (aiLabel) {
       return { name: aiLabel, provider, kept: false, failed: false, errors };
     }
-    if (currentName) {
-      return { name: currentName, provider, kept: true, failed: false, errors };
+    if (normalizedCurrent) {
+      return { name: normalizedCurrent, provider, kept: true, failed: false, errors };
     }
     return { name: heuristicLabel(ctx), provider: null, kept: false, failed: false, errors };
   }
 
-  if (currentName) {
-    return { name: currentName, provider: null, kept: true, failed: true, errors };
+  if (normalizedCurrent) {
+    return { name: normalizedCurrent, provider: null, kept: true, failed: true, errors };
   }
 
   const fallback = heuristicLabel(ctx);

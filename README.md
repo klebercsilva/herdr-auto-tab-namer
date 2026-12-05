@@ -1,6 +1,6 @@
 # herdr-auto-tab-namer
 
-A [Herdr Desktop](https://herdr.dev) mod that automatically renames tabs with a short 2 to 4 word description of the work being done in them.
+A [Herdr Desktop](https://herdr.dev) mod that automatically renames tabs with a concise Title Case description (ideally 2 to 3 words, max 4) of the work being done in them.
 
 ![Auto Tab Namer](preview.png)
 
@@ -121,7 +121,7 @@ All runtime mod code lives under `mods/auto-tab-namer/` with zero external depen
 - `main.js` — GPUI status-bar view, timer/visibility lifecycle, command dispatch, and notifications
 - `scanner.js` — Tab scan orchestration, cooldowns, live-state race checks, and ownership rules
 - `namer.js` — Terminal context collection (`hc read`), prompt execution, and fallback selection
-- `activity.js` — ANSI/noise stripping, token similarity, trivial-shell detection, directive parsing, and label sanitization
+- `activity.js` — ANSI/noise stripping, token similarity, trivial-shell detection, directive parsing, Title Case formatting, and 4-word label sanitization
 - `providers.js` — Provider registry (`agy`, `claude`, `codex`), binary path caching, and exec error classification
 - `storage.js` — Safe `localStorage` persistence and stale-tab record pruning
 - `mod.json` — Mod metadata (`place: "none"`) and Command Palette commands

@@ -71,7 +71,7 @@ test("generateTabName honors formatted KEEP and NONE directives without falling 
     currentName: "Auth middleware fix",
     execFn: async () => ({ code: 0, stdout: "KEEP.\n", stderr: "" }),
   });
-  assert.deepEqual(keepRes, { name: "Auth middleware fix", provider: "claude", kept: true, failed: false, errors: [] });
+  assert.deepEqual(keepRes, { name: "Auth Middleware Fix", provider: "claude", kept: true, failed: false, errors: [] });
 });
 
 test("generateTabName marks failure when all providers fail and falls back to heuristics when unnamed", async () => {
@@ -87,7 +87,7 @@ test("generateTabName marks failure when all providers fail and falls back to he
   const failExec = async () => ({ code: 1, stdout: "", stderr: "auth expired" });
 
   const heuristicRes = await generateTabName(ctxWithBranch, { mode: "claude", execFn: failExec });
-  assert.equal(heuristicRes.name, "oauth timeout");
+  assert.equal(heuristicRes.name, "Oauth Timeout");
   assert.equal(heuristicRes.provider, null);
   assert.equal(heuristicRes.failed, false);
 
@@ -96,7 +96,7 @@ test("generateTabName marks failure when all providers fail and falls back to he
     currentName: "OAuth timeout fix",
     execFn: failExec,
   });
-  assert.equal(keptRes.name, "OAuth timeout fix");
+  assert.equal(keptRes.name, "OAuth Timeout Fix");
   assert.equal(keptRes.kept, true);
   assert.equal(keptRes.failed, true);
 
@@ -127,6 +127,7 @@ test("generateTabName in auto mode prioritizes the CLI matching the active sessi
     stableText: "Optimizing billing SQL query",
   };
   const claudeRes = await generateTabName(claudeCtx, { mode: "auto", execFn });
+  assert.equal(claudeRes.name, "Fix Billing Query");
   assert.equal(claudeRes.provider, "claude");
   assert.equal(calls[0].bin, "claude");
   assert.equal(calls[0].args.includes("haiku"), true);
@@ -141,6 +142,7 @@ test("generateTabName in auto mode prioritizes the CLI matching the active sessi
     stableText: "Refactoring auth guard middleware",
   };
   const codexRes = await generateTabName(codexCtx, { mode: "auto", execFn });
+  assert.equal(codexRes.name, "Refactor Auth Guard");
   assert.equal(codexRes.provider, "codex");
   assert.equal(calls[1].bin, "codex");
   assert.equal(calls[1].args.includes("gpt-6-luna"), true);

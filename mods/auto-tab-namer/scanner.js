@@ -4,6 +4,7 @@ import {
   isAutoManaged,
   isInactiveAgentTab,
   pickLeadPane,
+  sanitizeLabel,
 } from "./activity.js";
 import { collectTabContext, generateTabName } from "./namer.js";
 import { providerFromHerdrAgent } from "./providers.js";
@@ -71,64 +72,27 @@ export function createRecord(tab, ctx, name, now, { failed = false } = {}) {
   };
 }
 
-async function processTab(tab, shared, summary) {
-  const {
-    spacesFn,
-    panesByTab,
-    agentsByTab,
-    renameTabFn,
-    hcFn,
-    execFn,
-    homeDir,
-    records,
-    mode,
-    models,
-    binCache,
-    nowFn,
-    logger,
-  } = shared;
-
-  if (tab.settled) return;
-
-  const lead = pickLeadPane(panesByTab.get(tab.id) ?? []);
-  if (!lead) return;
-
-  const record = records[tab.id];
-  if (!isAutoManaged(tab, lead, record?.name)) return;
-
-  const alreadyNamed = hasNamedAutoTitle(tab, record);
-  if (record?.at && nowFn() - record.at < cooldownFor(record, alreadyNamed)) return;
-  if (isInactiveAgentTab(tab, lead, record)) return;
-
-  const ctx = await collectTabContext(tab, lead, { hcFn, logger });
-  if (!ctx || ctx.trivial) return;
-  if (!record?.failed && record?.activityHash === ctx.activityHash) return;
-
-  const currentName = alreadyNamed ? tab.name : null;
-  if (currentName && existingNameStillFits(currentName, ctx, record)) {
-    records[tab.id] = createRecord(tab, ctx, currentName, nowFn(), { failed: false });
-    summary.recordsDirty = true;
-    return;
+function applyNormalizedOwnedName(tabId, prevOwnedName, nextName, recordPatch, shared, summary) {
+  if (!nextName) return;
+  const liveTab = findLiveTab(shared.spacesFn(), tabId);
+  if (!liveTab || !hasNamedAutoTitle(liveTab, { name: prevOwnedName })) return;
+  if (nextName !== liveTab.name) {
+    shared.renameTabFn(liveTab.id, nextName);
+    summary.renamedCount++;
   }
+  shared.records[liveTab.id] = { ...shared.records[liveTab.id], ...recordPatch, name: nextName };
+  summary.recordsDirty = true;
+}
 
-  const preferredProvider = providerFromHerdrAgent(agentsByTab.get(tab.id) ?? lead);
-  const result = await generateTabName(ctx, {
-    mode,
-    preferredProvider,
-    models,
-    currentName,
-    homeDir,
-    execFn,
-    binCache,
-    logger,
-  });
+function commitScanResult(tabId, lead, record, ctx, result, shared, summary) {
+  const { spacesFn, renameTabFn, records, nowFn } = shared;
   if (result.provider) summary.lastProvider = result.provider;
   if (result.failed) summary.failedCount++;
 
-  const liveTab = findLiveTab(spacesFn(), tab.id);
+  const liveTab = findLiveTab(spacesFn(), tabId);
   if (!liveTab) {
-    if (records[tab.id]) {
-      delete records[tab.id];
+    if (records[tabId]) {
+      delete records[tabId];
       summary.recordsDirty = true;
     }
     return;
@@ -147,6 +111,49 @@ async function processTab(tab, shared, summary) {
   const ownedName = hasNamedAutoTitle(liveTab, record) ? liveTab.name : null;
   records[liveTab.id] = createRecord(liveTab, ctx, ownedName, now, { failed: result.failed });
   summary.recordsDirty = true;
+}
+
+async function processTab(tab, shared, summary) {
+  const { panesByTab, agentsByTab, hcFn, execFn, homeDir, records, mode, models, binCache, nowFn, logger } = shared;
+  if (tab.settled) return;
+
+  const lead = pickLeadPane(panesByTab.get(tab.id) ?? []);
+  if (!lead) return;
+
+  const record = records[tab.id];
+  if (!isAutoManaged(tab, lead, record?.name)) return;
+
+  const alreadyNamed = hasNamedAutoTitle(tab, record);
+  const normalizedCurrent = alreadyNamed ? sanitizeLabel(tab.name) ?? tab.name : null;
+  const upgradeOwned = () => {
+    if (normalizedCurrent && normalizedCurrent !== tab.name) {
+      applyNormalizedOwnedName(tab.id, record.name, normalizedCurrent, {}, shared, summary);
+    }
+  };
+
+  const onCooldown = Boolean(record?.at && nowFn() - record.at < cooldownFor(record, alreadyNamed));
+  if (onCooldown || isInactiveAgentTab(tab, lead, record)) return upgradeOwned();
+
+  const ctx = await collectTabContext(tab, lead, { hcFn, logger });
+  if (!ctx || ctx.trivial || (!record?.failed && record?.activityHash === ctx.activityHash)) return upgradeOwned();
+
+  if (normalizedCurrent && existingNameStillFits(normalizedCurrent, ctx, record)) {
+    const nextRecord = createRecord(tab, ctx, normalizedCurrent, nowFn(), { failed: false });
+    applyNormalizedOwnedName(tab.id, record.name, normalizedCurrent, nextRecord, shared, summary);
+    return;
+  }
+
+  const result = await generateTabName(ctx, {
+    mode,
+    preferredProvider: providerFromHerdrAgent(agentsByTab.get(tab.id) ?? lead),
+    models,
+    currentName: normalizedCurrent,
+    homeDir,
+    execFn,
+    binCache,
+    logger,
+  });
+  commitScanResult(tab.id, lead, record, ctx, result, shared, summary);
 }
 
 export async function scanTabs({

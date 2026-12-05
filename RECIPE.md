@@ -1,6 +1,6 @@
 # Auto Tab Namer
 
-Automatically renames Herdr Desktop tabs with a concise 2 to 4 word description of the work happening inside each tab. It sits cleanly in the bottom-right corner of the status bar, reads recent terminal output through `herdr-core`, summarizes the task using `agy`, `claude`, or `codex` (auto-detected or explicitly selected) with a local fallback, and never overwrites names you set manually.
+Automatically renames Herdr Desktop tabs with a concise Title Case description (ideally 2 to 3 words, max 4) of the work happening inside each tab. It sits cleanly in the bottom-right corner of the status bar, reads recent terminal output through `herdr-core`, summarizes the task using `agy`, `claude`, or `codex` (auto-detected or explicitly selected) with a local fallback, and never overwrites names you set manually.
 
 ![Auto Tab Namer](preview.png)
 

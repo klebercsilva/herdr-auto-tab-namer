@@ -36,12 +36,12 @@ test("scanTabs renames unnamed tab, records snapshot, and prunes closed tabs", a
     nowFn: () => 5000,
   });
 
-  assert.deepEqual(renames, [{ id: "tab-1", name: "Fix Stripe webhooks" }]);
+  assert.deepEqual(renames, [{ id: "tab-1", name: "Fix Stripe Webhooks" }]);
   assert.equal(result.renamedCount, 1);
   assert.equal(result.failedCount, 0);
   assert.equal(result.lastProvider, "claude");
   assert.equal(result.recordsDirty, true);
-  assert.equal(records["tab-1"].name, "Fix Stripe webhooks");
+  assert.equal(records["tab-1"].name, "Fix Stripe Webhooks");
   assert.equal("closed-tab" in records, false);
 });
 
@@ -188,4 +188,42 @@ test("scanTabs uses Herdr agents() to select matching provider in auto mode", as
 
   assert.equal(res.lastProvider, "claude");
   assert.deepEqual(calls, ["claude"]);
+});
+
+test("scanTabs upgrades legacy sentence-case or overlong owned names without touching manual tabs", async () => {
+  const renames = [];
+  const records = {
+    "tab-owned": { name: "Job search discovery sweep", at: 4_900 },
+  };
+  const tabs = [
+    { id: "tab-owned", name: "Job search discovery sweep", named: true, settled: false, status: "idle", changed_at: 10 },
+    { id: "tab-manual", name: "my lowercase custom tab", named: true, settled: false, status: "idle", changed_at: 10 },
+  ];
+
+  let hcCalls = 0;
+  let execCalls = 0;
+  const res = await scanTabs({
+    spacesFn: () => [{ id: "s1", tabs }],
+    panesFn: () => [makePane("tab-owned", "t1"), makePane("tab-manual", "t2")],
+    renameTabFn: (id, name) => renames.push({ id, name }),
+    hcFn: async () => {
+      hcCalls++;
+      return { code: 0, stdout: "", stderr: "" };
+    },
+    execFn: async () => {
+      execCalls++;
+      return { code: 0, stdout: "NONE\n", stderr: "" };
+    },
+    records,
+    mode: "claude",
+    nowFn: () => 5_000,
+  });
+
+  assert.deepEqual(renames, [{ id: "tab-owned", name: "Job Search Discovery Sweep" }]);
+  assert.equal(res.renamedCount, 1);
+  assert.equal(res.recordsDirty, true);
+  assert.equal(records["tab-owned"].name, "Job Search Discovery Sweep");
+  assert.equal(records["tab-manual"], undefined);
+  assert.equal(hcCalls, 0);
+  assert.equal(execCalls, 0);
 });
